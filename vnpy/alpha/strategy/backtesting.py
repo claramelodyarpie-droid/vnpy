@@ -289,10 +289,10 @@ class BacktestingEngine:
                 # Strategy capital
                 balance=pl.col("net_pnl").cum_sum() + self.capital
             ).with_columns(
-                # Strategy return
-                pl.col("balance").pct_change().fill_null(0).alias("return"),
-                # Capital high watermark
-                highlevel=pl.col("balance").cum_max()
+                # Strategy return, the first day measured against the initial capital
+                (pl.col("balance") / pl.col("balance").shift(1, fill_value=self.capital) - 1).alias("return"),
+                # Capital high watermark, starting from the initial capital
+                highlevel=pl.max_horizontal(pl.col("balance").cum_max(), pl.lit(self.capital))
             ).with_columns(
                 # Capital drawdown
                 drawdown=pl.col("balance") - pl.col("highlevel"),
@@ -327,6 +327,10 @@ class BacktestingEngine:
             if isinstance(max_drawdown_end, date):
                 max_drawdown_start_idx: int = cast(int, df.slice(0, max_drawdown_end_idx + 1)["balance"].arg_max())
                 max_drawdown_start: date = df["date"][max_drawdown_start_idx]
+
+                # The peak is the initial capital: the drawdown began on the first day
+                if df["balance"][max_drawdown_start_idx] < df["highlevel"][max_drawdown_end_idx]:
+                    max_drawdown_start = df["date"][0]
                 max_drawdown_duration = (max_drawdown_end - max_drawdown_start).days
             else:
                 max_drawdown_duration = 0
@@ -346,7 +350,9 @@ class BacktestingEngine:
             total_return = (end_balance / self.capital - 1) * 100
             annual_return = total_return / total_days * self.annual_days
             daily_return = cast(float, df["return"].mean()) * 100
-            return_std = cast(float, df["return"].std()) * 100
+            # A single return has no sample standard deviation. Keep volatility and Sharpe at zero.
+            if total_days > 1:
+                return_std = cast(float, df["return"].std()) * 100
 
             if return_std:
                 daily_risk_free: float = self.risk_free / np.sqrt(self.annual_days)
@@ -354,7 +360,10 @@ class BacktestingEngine:
             else:
                 sharpe_ratio = 0
 
-            return_drawdown_ratio = -total_net_pnl / max_drawdown
+            if max_drawdown:
+                return_drawdown_ratio = -total_net_pnl / max_drawdown
+            else:
+                return_drawdown_ratio = 0
 
         # Output results
         logger.info("-" * 30)
@@ -473,19 +482,26 @@ class BacktestingEngine:
         for bar in benchmark_bars:
             benchmark_prices.append(bar.close_price)
 
+        # Use the same opening balance for gross returns, costs and turnover.
+        opening_balance: pl.Expr = pl.col("balance").shift(1, fill_value=self.capital)
+        benchmark_price: pl.Expr = pl.col("benchmark_price")
+
         # Calculate strategy performance
         performance_df: pl.DataFrame = (
             self.daily_df.with_columns(
                 # Cumulative return
-                cumulative_return=pl.col("balance").pct_change().cum_sum(),
+                cumulative_return=(pl.col("total_pnl") / opening_balance).cum_sum(),
                 # Cumulative cost
-                cumulative_cost=(pl.col("commission") / pl.col("balance").shift(1)).cum_sum()
+                cumulative_cost=(pl.col("commission") / opening_balance).cum_sum(),
+                turnover_ratio=pl.col("turnover") / opening_balance
             ).with_columns(
                 # Benchmark price
                 benchmark_price=pl.Series(values=benchmark_prices, dtype=pl.Float64)
             ).with_columns(
-                # Benchmark return
-                benchmark_return=pl.col("benchmark_price").pct_change().cum_sum()
+                # The first benchmark close is the base for subsequent returns.
+                benchmark_return=(
+                    benchmark_price / benchmark_price.shift(1, fill_value=benchmark_price.first()) - 1
+                ).cum_sum()
             ).with_columns(
                 # Excess return
                 excess_return=(pl.col("cumulative_return") - pl.col("benchmark_return"))
@@ -493,10 +509,14 @@ class BacktestingEngine:
                 # Net excess return
                 net_excess_return=(pl.col("excess_return") - pl.col("cumulative_cost")),
             ).with_columns(
-                # Excess return drawdown
-                excess_return_drawdown=(pl.col("excess_return") - pl.col("excess_return").cum_max()),
+                # Measure drawdowns from zero until cumulative excess return turns positive.
+                excess_return_drawdown=(
+                    pl.col("excess_return") - pl.col("excess_return").cum_max().clip(lower_bound=0)
+                ),
                 # Net excess return drawdown
-                net_excess_return_drawdown=(pl.col("net_excess_return") - pl.col("net_excess_return").cum_max())
+                net_excess_return_drawdown=(
+                    pl.col("net_excess_return") - pl.col("net_excess_return").cum_max().clip(lower_bound=0)
+                )
             )
         )
 
@@ -540,7 +560,7 @@ class BacktestingEngine:
         )
         turnover_curve: go.Scatter = go.Scatter(
             x=self.daily_df["date"],
-            y=self.daily_df["turnover"] / self.daily_df["balance"].shift(1),
+            y=performance_df["turnover_ratio"],
             name="Turnover",
         )
         excess_drawdown_curve: go.Scatter = go.Scatter(

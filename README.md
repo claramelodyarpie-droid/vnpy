@@ -7,9 +7,9 @@
 💬 Want to read this in **english** ? Go [**here**](README_ENG.md)
 
 <p align="center">
-    <img src ="https://img.shields.io/badge/version-4.5.0-blueviolet.svg"/>
+    <img src ="https://img.shields.io/badge/version-4.6.0-blueviolet.svg"/>
     <img src ="https://img.shields.io/badge/platform-windows|linux|macos-yellow.svg"/>
-    <img src ="https://img.shields.io/badge/python-3.10|3.11|3.12|3.13-blue.svg" />
+    <img src ="https://img.shields.io/badge/python-3.13|3.14-blue.svg" />
     <img src ="https://img.shields.io/github/actions/workflow/status/vnpy/vnpy/pythonapp.yml?branch=master"/>
     <img src ="https://img.shields.io/github/license/vnpy/vnpy.svg?color=orange"/>
 </p>
@@ -47,6 +47,7 @@ VeighNa发布十周年之际正式推出4.0版本，重磅新增面向AI量化�
     * 内置丰富的因子特征表达式计算引擎，实现快速一键生成训练数据
     * 支持自定义表达式函数注册，并提供缺失值填充、无穷值替换、时序标准化、特征删除等常用数据处理函数
     * [Alpha 158](./vnpy/alpha/dataset/datasets/alpha_158.py)：源于微软Qlib项目的股票市场特征集合，涵盖K线形态、价格趋势、时序波动等多维度量化因子
+    * [Alpha 101](./vnpy/alpha/dataset/datasets/alpha_101.py)：基于WorldQuant 101 Formulaic Alphas的量化因子特征集合
 
 * :bulb: **[model](./vnpy/alpha/model)**：预测模型训练
 
@@ -73,7 +74,9 @@ VeighNa发布十周年之际正式推出4.0版本，重磅新增面向AI量化�
     * [download_data_xt](./examples/alpha_research/download_data_xt.ipynb)：基于迅投研数据服务，下载获取A股指数成分历史变化和股票K线数据
     * [research_workflow_lasso](./examples/alpha_research/research_workflow_lasso.ipynb)：基于Lasso回归模型的量化投研工作流，展示线性模型特征选择与预测能力
     * [research_workflow_lgb](./examples/alpha_research/research_workflow_lgb.ipynb)：基于LightGBM梯度提升树的量化投研工作流，利用高效集成学习方法进行预测
+    * [research_workflow_lgb_vwap](./examples/alpha_research/research_workflow_lgb_vwap.ipynb)：基于LightGBM模型与VWAP撮合模式的量化投研工作流
     * [research_workflow_mlp](./examples/alpha_research/research_workflow_mlp.ipynb)：基于多层感知机神经网络的量化投研工作流，展示深度学习在量化交易中的应用
+    * [research_workflow_alpha101](./examples/alpha_research/research_workflow_alpha101.ipynb)：基于Alpha 101因子特征集的量化投研工作流
 
 vnpy.alpha模块的设计理念受到[Qlib](https://github.com/microsoft/qlib)项目的启发，在保持易用性的同时提供强大的AI量化能力，特此向Qlib开发团队致以诚挚感谢！
 
@@ -190,7 +193,7 @@ vnpy.alpha模块的设计理念受到[Qlib](https://github.com/microsoft/qlib)�
 
         * :arrow_up: QuestDB（[questdb](https://www.github.com/vnpy/vnpy_questdb)）：开源高性能列式时序数据库，兼容PostgreSQL协议和SQL查询，擅长高吞吐写入与低延时分析场景
 
-        * DolphinDB（[dolphindb](https://www.github.com/vnpy/vnpy_dolphindb)）：一款高性能分布式时序数据库，适用于对速度要求极高的低延时或实时性任务
+        * :arrow_up: DolphinDB（[dolphindb](https://www.github.com/vnpy/vnpy_dolphindb)）：一款高性能分布式时序数据库，适用于对速度要求极高的低延时或实时性任务
 
         * :arrow_up: TDengine（[taos](https://www.github.com/vnpy/vnpy_taos)）：分布式、高性能、支持SQL的时序数据库，带有内建的缓存、流式计算、数据订阅等系统功能，能大幅减少研发和运维的复杂度
 
@@ -214,7 +217,9 @@ vnpy.alpha模块的设计理念受到[Qlib](https://github.com/microsoft/qlib)�
 
     * :arrow_up: 掘金（[gm](https://www.github.com/vnpy/vnpy_gm)）：股票
 
-    * :arrow_up: polygon（[polygon](https://www.github.com/vnpy/vnpy_polygon)）：股票、期货、期权
+    * :arrow_up: Massive（[massive](https://www.github.com/vnpy/vnpy_massive)）：美股
+
+    * :arrow_up: FTShare（[ftshare](https://www.github.com/vnpy/vnpy_ftshare)）：期货、股票、ETF、指数、可转债
 
 8. :arrow_up: 跨进程通讯标准组件（rpc），用于实现分布式部署的复杂交易系统。
 
@@ -228,13 +233,27 @@ vnpy.alpha模块的设计理念受到[Qlib](https://github.com/microsoft/qlib)�
 
 ## 环境准备
 
-* 推荐使用VeighNa团队为量化交易专门打造的Python发行版[VeighNa Studio-4.4.0](https://download.vnpy.com/veighna_studio-4.4.0.exe)，集成内置了VeighNa框架以及VeighNa Station量化管理平台，无需手动安装
+* 推荐使用VeighNa团队为量化交易专门打造的Python发行版[VeighNa Studio-4.6.0](https://download.vnpy.com/veighna_studio-4.6.0.exe)，集成内置了VeighNa框架以及VeighNa Station量化管理平台，无需手动安装
 * 支持的系统版本：Windows 11以上 / Windows Server 2022以上 / Ubuntu 22.04 LTS以上
-* 支持的Python版本：Python 3.10以上（64位），**推荐使用Python 3.13**
+* 支持的Python版本：Python 3.13至3.14（64位），**推荐使用Python 3.13**
 
 ## 安装步骤
 
-在[这里](https://github.com/vnpy/vnpy/releases)下载Release发布版本，解压后运行以下命令安装：
+服务器和无界面策略使用基础包，Gateway、App 和数据库按需安装。示例见 [无界面 CTA](examples/no_ui/run.py) 和 [行情录制](examples/data_recorder/data_recorder.py)。
+
+```bash
+python -m pip install vnpy
+```
+
+使用 VeighNa Trader 或图表时，显式安装桌面依赖。已有 pip 桌面环境升级时使用同一命令。
+
+```bash
+python -m pip install -U "vnpy[gui]"
+```
+
+也可以在 [Release 页面](https://github.com/vnpy/vnpy/releases) 下载并解压源码。以下安装脚本会自动选择桌面依赖。
+
+安装脚本通过pip安装TA-Lib预编译包，无需手动编译。默认安装源为`https://pypi.vnpy.com`，可以通过前两个参数指定Python解释器和安装源。
 
 **Windows**
 

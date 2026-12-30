@@ -2,9 +2,7 @@
 
 ## 检查Python
 
-检查本地Python版本，需要需要3.7版本以上的版本，可在命令行运行python命令查看。
-
-![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/install/40.png)
+VeighNa要求Python 3.13或更高版本。可运行`python3 --version`检查本地版本。
 
 
 ## 安装VeighNa
@@ -16,43 +14,25 @@
 - [VeighNa Github下载地址](https://github.com/vnpy/vnpy/releases)
 - [VeighNa Gitee下载地址](https://gitee.com/mirrors/vn-py/releases)
 
-下载完成后用tar命令解压文件，如下图所示。
+下载完成后，在压缩包所在目录打开终端，用tar命令解压，文件名换成实际下载的压缩包：
 
-![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/install/41.png)
+```bash
+tar -xzf vnpy-版本号.tar.gz
+```
 
 ### 执行一键安装
 
-安装VeighNa前需要先安装gcc编译器，用于编译C++类接口文件。在终端中运行以下命令：
+进入解压后的VeighNa源代码目录，运行安装脚本。脚本默认使用`python3`和`https://pypi.vnpy.com`，通过pip安装VeighNa及其依赖。
 
-```
-sudo apt-get update
-sudo apt-get install build-essential
-```
-
-![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/install/39.png)
-
-![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/install/43.png)
-
-然后进入之前解压出来的VeighNa源代码目录（包含install.sh文件）
-
-![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/install/42.png)
-
-打开终端运行如下命令执行一键安装：
-
-```
-sudo bash install.sh
+```bash
+bash install.sh
 ```
 
-请注意，如果python软连接名不为python，比如python3或python3.10，请执行如下命令：
+TA-Lib只安装预编译的wheel包，无需编译底层C库。若镜像缺少匹配的wheel包，可以指定Python解释器和安装源。
 
+```bash
+bash install.sh python3.13 https://pypi.org/simple
 ```
-sudo bash install.sh 你的python软连接
-```
-
-一键安装过程整体分为3步：
-
-1. 下载安装ta-lib库和numpy；
-2. 安装VeighNa本身。
 
 > 若是在虚拟机上运行，请把内存调至4G以上，否则会报错内存不足。
 
@@ -63,7 +43,7 @@ sudo bash install.sh 你的python软连接
 
 点击鼠标右键打开终端，输入如下命令即可启动VeighNa Trader：
 
-```
+```bash
 python run.py 
 ```
 
@@ -80,7 +60,7 @@ python run.py
 
 如果安装时出现由于找不到头文件导致的报错“command ‘gcc’ failed with exit status 1”，可能是没有正确安装Python开发环境造成的。可以在终端中运行下述命令尝试解决：
 
-```
+```bash
 sudo apt-get install 你的python软连接-dev
 ```
 
@@ -88,7 +68,7 @@ sudo apt-get install 你的python软连接-dev
 
 在有图形界面的Ubuntu系统上启动，如果出现qt.qpa.plugin: Could not load the Qt platform plugin "xcb" in "" even though it was found的报错，可以在终端中运行下述命令来安装libxcb-xinerama0，尝试解决图形驱动的依赖问题：
 
-```
+```bash
 sudo apt-get install libxcb-xinerama0
 ```
 
@@ -99,15 +79,15 @@ sudo apt-get install libxcb-xinerama0
 terminate called after throwing an instance of 'std::runtime_error'
 what(): locale::facet::_S_create_c_locale name not valid
 
-可以使用local-gen安装中文编码尝试解决：
+以普通用户运行安装脚本时不会修改系统语言设置。可以单独运行以下命令生成中文编码。
 
-```
+```bash
 sudo locale-gen zh_CN.GB18030
 ```
 
 如果还没有解决，可能是因为系统缺少中文字体支持。解决方法如下：
 
-```
+```bash
 sudo apt-get update
 sudo apt-get install -y fonts-noto-cjk fonts-wqy-zenhei fonts-wqy-microhei
 fc-cache -f -v
@@ -117,7 +97,14 @@ sudo locale-gen zh_CN.UTF-8 zh_CN.GB18030
 
 ### 安装依赖与路径分隔符
 
-在Linux系统中安装C++接口时，如果使用`--no-build-isolation`参数，需要提前安装以下依赖库：
+如果还需要从源码安装C++交易接口，请先安装编译器。
+
+```bash
+sudo apt-get update
+sudo apt-get install build-essential
+```
+
+如果使用`--no-build-isolation`参数，需要提前安装以下依赖库：
 
 ```bash
 uv pip install meson-python meson pybind11

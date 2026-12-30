@@ -12,24 +12,19 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: Implementation :: CPython",
     "Topic :: Office/Business :: Financial :: Investment",
     "Natural Language :: Chinese (Simplified)",
     "Typing :: Typed",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 dependencies = [
     "tzlocal>=5.3.1",
-    "PySide6==6.8.2.1",
-    "pyqtgraph>=0.13.7",
-    "qdarkstyle>=3.2.3",
     "numpy>=2.2.3",
     "pandas>=2.2.3",
-    "ta-lib>=0.6.4",
+    "ta-lib>=0.6.8,<0.8",
     "deap>=1.4.2",
     "pyzmq>=26.3.0",
     "plotly>=6.0.0",
@@ -37,11 +32,16 @@ dependencies = [
     "loguru>=0.7.3",
     "nbformat>=5.10.4",
     "requests>=2.32.0",
-    "qrcode>=7.4.2"
 ]
 keywords = ["quant", "quantitative", "investment", "trading", "algotrading"]
 
 [project.optional-dependencies]
+gui = [
+    "PySide6>=6.10.3,<7",
+    "pyqtgraph>=0.13.7",
+    "qdarkstyle>=3.2.3",
+    "qrcode[pil]>=7.4.2",
+]
 alpha = [
     "polars>=1.26.0",
     "scipy>=1.15.2",
@@ -86,7 +86,7 @@ path = "vnpy/trader/locale/build_hook.py"
 "vnpy/trader/locale/en/LC_MESSAGES/vnpy.mo" = "vnpy/trader/locale/en/LC_MESSAGES/vnpy.mo"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py313"
 output-format = "full"
 
 [tool.ruff.lint]

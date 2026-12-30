@@ -3,7 +3,9 @@ Brute-force and genetic algorithm parameter optimization.
 """
 
 from collections.abc import Callable
+from decimal import Decimal
 from itertools import product
+from math import floor
 from concurrent.futures import ProcessPoolExecutor
 from random import random, choice
 from time import perf_counter
@@ -11,7 +13,6 @@ from multiprocessing import get_context
 from multiprocessing.context import BaseContext
 from multiprocessing.managers import DictProxy, SyncManager
 from multiprocessing.pool import Pool
-from typing import TypeAlias
 from _collections_abc import dict_keys, dict_values, Iterable
 
 from tqdm import tqdm
@@ -19,9 +20,9 @@ from deap import creator, base, tools, algorithms       # type: ignore
 
 from .locale import _
 
-OUTPUT_FUNC: TypeAlias = Callable[[str], None]
-EVALUATE_FUNC: TypeAlias = Callable[[dict], dict]
-KEY_FUNC: TypeAlias = Callable[[tuple], float]
+type OUTPUT_FUNC = Callable[[str], None]
+type EVALUATE_FUNC = Callable[[dict], dict]
+type KEY_FUNC = Callable[[tuple], float]
 
 
 # Create individual class used in genetic algorithm optimization
@@ -31,7 +32,7 @@ creator.create("Individual", list, fitness=creator.FitnessMax)
 
 class OptimizationSetting:
     """
-    Setting for runnning optimization.
+    Setting for running optimization.
     """
 
     def __init__(self) -> None:
@@ -61,12 +62,15 @@ class OptimizationSetting:
         if step <= 0:
             return False, _("参数优化步进必须大于0")
 
-        value: float = start
-        value_list: list[float] = []
-
-        while value <= end:
-            value_list.append(value)
-            value += step
+        if isinstance(start, int) and isinstance(step, int):
+            # Keep parameters such as lookback periods as integers.
+            value_list: list[float] = list(range(start, floor(end) + 1, step))
+        else:
+            # Compute each value in decimal to avoid cumulative error and rounding to a fixed precision.
+            first = Decimal(str(start))
+            increment = Decimal(str(step))
+            count: int = int((Decimal(str(end)) - first) // increment)
+            value_list = [float(first + i * increment) for i in range(count + 1)]
 
         self.params[name] = value_list
 

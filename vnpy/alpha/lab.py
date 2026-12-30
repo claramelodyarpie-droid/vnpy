@@ -193,7 +193,9 @@ class AlphaLab:
             return None
 
         # Read data for each symbol
-        dfs: list = []
+        dfs: list[pl.DataFrame] = []
+        price_fields: list[str] = ["open", "high", "low", "close"]
+        fields: list[str] = [*price_fields, "volume", "turnover", "open_interest"]
 
         vt_symbol: str
         for vt_symbol in vt_symbols:
@@ -209,39 +211,29 @@ class AlphaLab:
             # Filter by date range
             df = df.filter((pl.col("datetime") >= start) & (pl.col("datetime") <= end))
 
-            # Specify data types
-            df = df.with_columns(
-                pl.col("open"),
-                pl.col("high"),
-                pl.col("low"),
-                pl.col("close"),
-                pl.col("volume"),
-                pl.col("turnover"),
-                pl.col("open_interest"),
-                (pl.col("turnover") / pl.col("volume")).alias("vwap")
-            )
-
-            # Check for empty data
             if df.is_empty():
                 continue
 
-            # Normalize prices
-            close_0: float = df.select(pl.col("close")).item(0, 0)
+            if not df["datetime"].is_sorted():
+                df = df.sort("datetime")
 
+            # Check the raw fields before a zero volume produces a NaN VWAP.
+            suspended: pl.Expr = pl.all_horizontal(pl.col(fields) == 0)
             df = df.with_columns(
-                (pl.col("open") / close_0).alias("open"),
-                (pl.col("high") / close_0).alias("high"),
-                (pl.col("low") / close_0).alias("low"),
-                (pl.col("close") / close_0).alias("close"),
+                pl.when(suspended).then(float("nan")).otherwise(pl.col(name)).alias(name)
+                for name in fields
             )
 
-            # Convert zeros to NaN for suspended trading days
-            numeric_columns: list = df.columns[1:]                              # Extract numeric columns
+            # Do not use a later close to normalize earlier prices.
+            close: pl.Expr = pl.col("close")
+            valid_close: pl.Expr = (close.is_finite() & (close != 0)).fill_null(False)
+            close_0: float | None = df.select(close.filter(valid_close).first()).item()
+            if close_0 is None:
+                close_0 = float("nan")
 
-            mask: pl.Series = df[numeric_columns].sum_horizontal() == 0         # Sum by row, if 0 then suspended
-
-            df = df.with_columns(                                               # Convert suspended day values to NaN
-                [pl.when(mask).then(float("nan")).otherwise(pl.col(col)).alias(col) for col in numeric_columns]
+            df = df.with_columns(
+                pl.when(valid_close.cum_max()).then(pl.col(price_fields) / close_0).otherwise(float("nan")),
+                (pl.col("turnover") / pl.col("volume")).alias("vwap")
             )
 
             # Add symbol column

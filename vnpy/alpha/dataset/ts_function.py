@@ -11,6 +11,10 @@ import numpy as np
 from .utility import DataProxy
 
 
+# Limit each temporary Float64 window matrix to 512 KiB, or one full window.
+_ARG_EXTREME_BLOCK_ELEMENTS: int = 65_536
+
+
 def ts_delay(feature: DataProxy, window: int) -> DataProxy:
     """Get the value from a fixed time in the past"""
     df: pl.DataFrame = feature.df.select(
@@ -47,6 +51,7 @@ def ts_argmax(feature: DataProxy, window: int) -> DataProxy:
         feature=feature,
         window=window,
         reduce_slice=_reduce_argmax_slice,
+        reduce_axis=_reduce_argmax_axis,
     )
 
 
@@ -56,6 +61,7 @@ def ts_argmin(feature: DataProxy, window: int) -> DataProxy:
         feature=feature,
         window=window,
         reduce_slice=_reduce_argmin_slice,
+        reduce_axis=_reduce_argmin_axis,
     )
 
 
@@ -308,14 +314,40 @@ def ts_delta(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_cov(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
     """Calculate covariance between two features over a rolling window"""
-    return ts_corr(feature1, feature2, window) * ts_std(feature1, window) * ts_std(feature2, window)
+    # Retain the left time axis so missing keys cannot shorten a window.
+    keys: list[str] = ["datetime", "vt_symbol"]
+    paired: pl.DataFrame = feature1.df.join(
+        feature2.df, on=keys, how="left", maintain_order="left", validate="1:1"
+    )
+    x: pl.Expr = pl.col("data")
+    y: pl.Expr = pl.col("data_right")
+    valid: pl.Expr = x.is_finite() & y.is_finite()
+    paired = paired.with_columns(pl.when(valid).then(v.cast(pl.Float64)) for v in (x, y))
+
+    # Center on the first complete pair to reduce cancellation at large offsets.
+    centered: pl.DataFrame = paired.with_columns(
+        v - v.drop_nulls().first().over("vt_symbol") for v in (x, y)
+    )
+    minimum: int = min(2, window)
+    # Constant windows must tie exactly in cross-sectional ranks.
+    constant: pl.Expr = pl.any_horizontal(
+        v.rolling_min(window, min_samples=minimum) == v.rolling_max(window, min_samples=minimum)
+        for v in (x, y)
+    )
+    covariance: pl.Expr = pl.rolling_cov(x, y, window_size=window, min_samples=minimum, ddof=0)
+    result: pl.Expr = (
+        pl.when(covariance.is_not_null() & constant).then(0.0).otherwise(covariance).over("vt_symbol")
+    )
+    if feature1.df["data"].dtype == feature2.df["data"].dtype == pl.Float32:
+        result = result.cast(pl.Float32)
+    return DataProxy(centered.select(*keys, result.alias("data")))
 
 
 def ts_decay_linear(feature: DataProxy, window: int) -> DataProxy:
     """Calculate linear decay weighted average"""
     def decay_func(s: pl.Series) -> float:
         """Calculate linear decay weighted average for a series"""
-        weights: pl.Series = pl.Series(range(window, 0, -1))
+        weights: pl.Series = pl.Series(range(1, window + 1))
         denominator: int = window * (window + 1) // 2
         return float((s * weights).sum() / denominator)
 
@@ -582,6 +614,60 @@ def _reduce_argmax_slice(series: pl.Series) -> float:
 def _reduce_argmin_slice(series: pl.Series) -> float:
     """1-based argmin position using Polars Series semantics."""
     return float(cast(int, series.arg_min()) + 1)
+
+
+def _reduce_argmax_axis(windows: np.ndarray) -> np.ndarray:
+    """Vectorized 1-based argmax over the last axis, skipping NaN like Polars arg_max."""
+    return _reduce_arg_extreme_axis(windows, -np.inf, np.argmax)
+
+
+def _reduce_argmin_axis(windows: np.ndarray) -> np.ndarray:
+    """Vectorized 1-based argmin over the last axis, skipping NaN like Polars arg_min."""
+    return _reduce_arg_extreme_axis(windows, np.inf, np.argmin)
+
+
+def _reduce_arg_extreme_axis(
+    windows: np.ndarray,
+    nan_fill: float,
+    arg_func: Callable[..., np.ndarray],
+) -> np.ndarray:
+    """1-based position of the first extreme value in each window."""
+    if windows.size <= _ARG_EXTREME_BLOCK_ELEMENTS:
+        return _reduce_arg_extreme_block(windows, nan_fill, arg_func)
+
+    # Slice the view by output row so each block retains complete windows.
+    rows: int = max(1, _ARG_EXTREME_BLOCK_ELEMENTS // windows.shape[1])
+    result: np.ndarray = np.empty(len(windows), dtype=np.float64)
+    for start in range(0, len(windows), rows):
+        block: np.ndarray = windows[start:start + rows]
+        result[start:start + rows] = _reduce_arg_extreme_block(block, nan_fill, arg_func)
+    return result
+
+
+def _reduce_arg_extreme_block(
+    windows: np.ndarray,
+    nan_fill: float,
+    arg_func: Callable[..., np.ndarray],
+) -> np.ndarray:
+    """Reduce a block of complete windows using Polars tie and NaN rules."""
+    nan_windows: np.ndarray | None = np.isnan(windows) if np.issubdtype(windows.dtype, np.floating) else None
+    if nan_windows is None or not nan_windows.any():
+        positions: np.ndarray = arg_func(windows, axis=-1)
+        return np.asarray(positions + 1, dtype=np.float64)
+
+    # Polars skips NaN, so fill NaN with a value that can tie the winner but never beat it
+    filled: np.ndarray = np.where(nan_windows, nan_fill, windows)
+    positions = arg_func(filled, axis=-1)
+
+    # When the winner equals the fill value, a NaN may sit before the real value.
+    # Polars then returns the first non-NaN position, or 0 if the window is all NaN.
+    winners: np.ndarray = np.take_along_axis(filled, positions[:, None], axis=-1)[:, 0]
+    tied_with_fill: np.ndarray = winners == nan_fill
+    if tied_with_fill.any():
+        first_valid: np.ndarray = np.argmax(~nan_windows[tied_with_fill], axis=-1)
+        positions[tied_with_fill] = first_valid
+
+    return np.asarray(positions + 1, dtype=np.float64)
 
 
 def _reduce_rank_slice(series: pl.Series) -> float:

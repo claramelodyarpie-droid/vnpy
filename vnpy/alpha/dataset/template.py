@@ -2,13 +2,15 @@
 Dataset template that calculates expressions and serves train, valid, and test segments.
 """
 
+import os
+import sys
 import time
 from datetime import datetime
+from functools import partial
+from importlib import import_module
 from typing import cast
 from collections.abc import Callable
 from multiprocessing import get_context
-from multiprocessing.context import BaseContext
-from multiprocessing.pool import IMapIterator, Pool
 
 import polars as pl
 import pandas as pd
@@ -21,6 +23,7 @@ from .factor_performance import (
     prepare_factor_data,
 )
 from .utility import (
+    EXPRESSION_FUNCTIONS,
     to_datetime,
     Segment,
     calculate_by_expression,
@@ -99,31 +102,43 @@ class AlphaDataset:
         """
         Generate required data
         """
-        # List for feature data results
-        results: list = []
+        if max_workers is not None and max_workers < 1:
+            raise ValueError("Number of processes must be at least 1")
 
         # Iterate through expressions for calculation
         expressions: list[tuple[str, str | pl.expr.expr.Expr]] = list(self.feature_expressions.items())
-
         if self.label_expression:
             expressions.append(("label", self.label_expression))
 
+        # List for feature data results
+        results: list[pl.Series] = []
+
         # Create process pool
-        logger.info("开始计算表达式因子特征")
+        if expressions:
+            logger.info("开始计算表达式因子特征")
 
-        args: list[tuple] = [(self.df, name, expression) for name, expression in expressions]
+            # Each worker receives the full DataFrame, so avoid starting idle workers.
+            if max_workers is None:
+                cpu_count = os.process_cpu_count() if sys.version_info >= (3, 13) else os.cpu_count()
+                max_workers = cpu_count or 1
 
-        context: BaseContext = get_context("spawn")
+            # Pass names only. A notebook function may pickle successfully but fail to load at worker startup.
+            function_modules = {
+                name: func.__module__ if getattr(func, "__qualname__", None) == name else None
+                for name, func in EXPRESSION_FUNCTIONS.items()
+            }
 
-        pool: Pool
-        with context.Pool(processes=max_workers) as pool:
-            # Calculate all expressions in parallel
-            it: IMapIterator[pl.Series] = pool.imap(calculate_feature, args)
+            # Send the DataFrame to each worker once instead of pickling it again for every expression
+            with get_context("spawn").Pool(
+                processes=min(max_workers, len(expressions)),
+                initializer=init_feature_worker,
+                initargs=(self.df, function_modules)
+            ) as pool:
+                # Calculate all expressions in parallel
+                features = pool.imap(calculate_worker_feature, expressions)
 
-            # Collect results
-            result: pl.Series
-            for result in tqdm(it, total=len(args)):
-                results.append(result)
+                # Collect results
+                results.extend(tqdm(features, total=len(expressions)))
 
         self.result_df = self.df.with_columns(results)
 
@@ -324,6 +339,38 @@ def query_by_time(df: pl.DataFrame, start: datetime | str = "", end: datetime | 
         df = df.filter(pl.col("datetime") <= end)
 
     return df.sort(["datetime", "vt_symbol"])
+
+
+# DataFrame used by feature calculation in a worker process
+worker_df: pl.DataFrame = pl.DataFrame()
+
+
+def init_feature_worker(df: pl.DataFrame, function_modules: dict[str, str | None]) -> None:
+    """Store the DataFrame and defer custom imports until an expression calls the function."""
+    global worker_df
+    worker_df = df
+
+    for name, module in function_modules.items():
+        EXPRESSION_FUNCTIONS[name] = partial(_call_worker_function, module, name)
+
+
+def _call_worker_function(module: str | None, name: str, /, *args: object, **kwargs: object) -> object:
+    """Resolve custom functions inside the task so import errors reach the caller."""
+    func = getattr(import_module(module), name, None) if module else None
+    if not callable(func):
+        raise ValueError(f"Define '{name}' at the top level of an importable module for prepare_data")
+    return func(*args, **kwargs)
+
+
+def calculate_worker_feature(args: tuple[str, str | pl.expr.expr.Expr]) -> pl.Series:
+    """
+    Calculate feature by expression with the DataFrame stored in this worker
+    """
+    name: str
+    expression: str | pl.expr.expr.Expr
+    name, expression = args
+
+    return calculate_feature((worker_df, name, expression))
 
 
 def calculate_feature(args: tuple[pl.DataFrame, str, str | pl.expr.expr.Expr]) -> pl.Series:
