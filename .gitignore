@@ -1,8 +1,11 @@
 # Python
+__pycache__/
 *.pyc
 *.pyo
 *.pyd
 *.egg-info/
+.venv/
+venv/
 
 # Jupyter
 .ipynb_checkpoints
@@ -45,3 +48,5 @@ lab/
 # Type checker / linter / test caches
 .ruff_cache/
 .pytest_cache/
+.coverage
+htmlcov/

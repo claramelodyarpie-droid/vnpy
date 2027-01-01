@@ -44,7 +44,7 @@ extensions = [
 myst_heading_anchors = 3
 
 # Add any paths that contain templates here, relative to this directory.
-templates_path = ['_templates']
+templates_path = []
 
 # The suffix(es) of source filenames.
 # You can specify multiple suffix as a list of string:
@@ -87,7 +87,6 @@ html_theme = 'alabaster'
 # documentation.
 #
 html_theme_options = {
-    'logo': 'vnpy.ico',
     "base_bg": "inherit",
     "narrow_sidebar_bg": "inherit",
     'github_banner': True,
@@ -106,7 +105,7 @@ html_theme_options = {
 # Add any paths that contain custom static files (such as style sheets) here,
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
-html_static_path = ['_static']
+html_static_path = []
 
 # Custom sidebar templates, must be a dictionary that maps document names
 # to template names.
@@ -119,7 +118,6 @@ html_static_path = ['_static']
 html_sidebars = {
     'index': [
         'about.html',
-        'sidebarintro.html',
         'sourcelink.html',
         'searchbox.html'
     ],
